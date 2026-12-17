@@ -1,16 +1,16 @@
 diff --git a/configure b/configure
-index b6616f0..253ef5d 100644
+index 37eaf8d..4f369f6 100755
 --- a/configure
 +++ b/configure
-@@ -221,6 +221,7 @@ External library support:
-   --enable-libass          enable libass subtitles rendering,
+@@ -222,6 +222,7 @@ External library support:
                             needed for subtitles and ass filter [no]
+   --enable-libastcenc      enable ASTC image encoding/decoding via astc-encoder [no]
    --enable-libbluray       enable BluRay reading using libbluray [no]
 +  --enable-libbrotli       enable brotli decompression via libbrotlidec [no]
    --enable-libbs2b         enable bs2b DSP library [no]
    --enable-libcaca         enable textual display using libcaca [no]
-   --enable-libcelt         enable CELT decoding via libcelt [no]
-@@ -303,6 +304,7 @@ External library support:
+   --enable-libcdio         enable audio CD grabbing with libcdio [no]
+@@ -321,6 +322,7 @@ External library support:
                             for dash and imf demuxing support [no]
    --enable-libzimg         enable z.lib, needed for zscale filter [no]
    --enable-libzmq          enable message passing via libzmq [no]
@@ -18,15 +18,15 @@ index b6616f0..253ef5d 100644
    --enable-libzvbi         enable teletext support via libzvbi [no]
    --enable-lv2             enable LV2 audio filtering [no]
    --disable-lzma           disable lzma [autodetect]
-@@ -1807,6 +1809,7 @@ EXTERNAL_LIBRARY_LIST="
-     libaom
+@@ -2069,6 +2071,7 @@ EXTERNAL_LIBRARY_LIST="
+     libaribcaption
      libass
      libbluray
 +    libbrotli
      libbs2b
      libcaca
-     libcelt
-@@ -1865,6 +1868,7 @@ EXTERNAL_LIBRARY_LIST="
+     libcodec2
+@@ -2139,6 +2142,7 @@ EXTERNAL_LIBRARY_LIST="
      libxml2
      libzimg
      libzmq
@@ -34,7 +34,7 @@ index b6616f0..253ef5d 100644
      libzvbi
      lv2
      mediacodec
-@@ -3568,11 +3572,11 @@ ftp_protocol_select="tcp_protocol"
+@@ -4086,11 +4090,11 @@ ftp_protocol_select="tcp_protocol"
  gopher_protocol_select="tcp_protocol"
  gophers_protocol_select="tls_protocol"
  http_protocol_select="tcp_protocol"
@@ -49,25 +49,25 @@ index b6616f0..253ef5d 100644
  icecast_protocol_select="http_protocol"
  mmsh_protocol_select="http_protocol"
  mmst_protocol_select="network"
-@@ -3817,7 +3821,7 @@ avdevice_suggest="libm stdatomic"
- avfilter_deps="avutil"
- avfilter_suggest="libm stdatomic"
+@@ -4375,7 +4379,7 @@ avfilter_deps="avutil"
+ avfilter_suggest="libm stdatomic zlib"
  avformat_deps="avcodec avutil"
+ avformat_select="golomb"
 -avformat_suggest="libm network zlib stdatomic"
 +avformat_suggest="libm network zlib libbrotli libzstd stdatomic"
- avutil_suggest="clock_gettime ffnvcodec libm libdrm libmfx opencl user32 vaapi vulkan videotoolbox corefoundation corevideo coremedia bcrypt stdatomic"
- postproc_deps="avutil gpl"
- postproc_suggest="libm stdatomic"
-@@ -6571,6 +6575,8 @@ enabled lv2               && require_pkg_config lv2 lilv-0 "lilv/lilv.h" lilv_wo
+ avutil_suggest="amf clock_gettime ffnvcodec gcrypt libm zlib libdrm libmfx opencl openssl user32 vaapi vulkan videotoolbox corefoundation corevideo coremedia bcrypt stdatomic"
+ swresample_deps="avutil"
+ swresample_suggest="libm libsoxr stdatomic"
+@@ -7310,6 +7314,8 @@ enabled lv2               && require_pkg_config lv2 lilv-0 "lilv/lilv.h" lilv_wo
  enabled libiec61883       && require libiec61883 libiec61883/iec61883.h iec61883_cmp_connect -lraw1394 -lavc1394 -lrom1394 -liec61883
  enabled libass            && require_pkg_config libass "libass >= 0.11.0" ass/ass.h ass_library_init
  enabled libbluray         && require_pkg_config libbluray libbluray libbluray/bluray.h bd_open
 +enabled libbrotli         && { check_pkg_config libbrotli libbrotlidec brotli/decode.h BrotliDecoderCreateInstance ||
 +                               require libbrotli brotli/decode.h BrotliDecoderCreateInstance -lbrotlidec -lbrotlicommon; }
  enabled libbs2b           && require_pkg_config libbs2b libbs2b bs2b.h bs2b_open
- enabled libcelt           && require libcelt celt/celt.h celt_decode -lcelt0 &&
-                              { check_lib libcelt celt/celt.h celt_decoder_create_custom -lcelt0 ||
-@@ -6736,6 +6742,8 @@ enabled libxavs2          && require_pkg_config libxavs2 "xavs2 >= 1.3.0" "stdin
+ enabled libcaca           && require_pkg_config libcaca caca caca.h caca_create_canvas
+ enabled libcodec2         && require libcodec2 codec2/codec2.h codec2_create -lcodec2
+@@ -7505,6 +7511,8 @@ enabled libxeveb          && require_pkg_config libxeveb "xeveb >= 0.5.1" "xeve.
  enabled libxvid           && require libxvid xvid.h xvid_global -lxvidcore
  enabled libzimg           && require_pkg_config libzimg "zimg >= 2.7.0" zimg.h zimg_get_api_version
  enabled libzmq            && require_pkg_config libzmq "libzmq >= 4.2.1" zmq.h zmq_ctx_new
@@ -77,10 +77,10 @@ index b6616f0..253ef5d 100644
                               { test_cpp_condition libzvbi.h "VBI_VERSION_MAJOR > 0 || VBI_VERSION_MINOR > 2 || VBI_VERSION_MINOR == 2 && VBI_VERSION_MICRO >= 28" ||
                                 enabled gpl || die "ERROR: libzvbi requires version 0.2.28 or --enable-gpl."; }
 diff --git a/libavformat/http.c b/libavformat/http.c
-index 7bce821..aaa4e8b 100644
+index 29e774d..83e8c1d 100644
 --- a/libavformat/http.c
 +++ b/libavformat/http.c
-@@ -25,6 +25,12 @@
+@@ -29,6 +29,12 @@
  #if CONFIG_ZLIB
  #include <zlib.h>
  #endif /* CONFIG_ZLIB */
@@ -93,7 +93,7 @@ index 7bce821..aaa4e8b 100644
  
  #include "libavutil/avassert.h"
  #include "libavutil/avstring.h"
-@@ -63,6 +69,13 @@ typedef enum {
+@@ -68,6 +74,13 @@ typedef enum {
      FINISH
  }HandshakeState;
  
@@ -106,11 +106,11 @@ index 7bce821..aaa4e8b 100644
 +
  typedef struct HTTPContext {
      const AVClass *class;
-     URLContext *hd;
-@@ -110,11 +123,24 @@ typedef struct HTTPContext {
-     char *icy_metadata_headers;
-     char *icy_metadata_packet;
-     AVDictionary *metadata;
+     unsigned char buffer[BUFFER_SIZE], *buf_ptr, *buf_end;
+@@ -162,11 +175,24 @@ typedef struct HTTPContext {
+     uint64_t icy_data_read;
+     /* after how many bytes of read data a new metadata packet will be found */
+     uint64_t icy_metaint;
 -#if CONFIG_ZLIB
      int compressed;
 -    z_stream inflate_stream;
@@ -131,13 +131,13 @@ index 7bce821..aaa4e8b 100644
 +    int zstd_in_frame;
 +    int zstd_has_more_output;
 +#endif /* CONFIG_LIBZSTD */
-     AVDictionary *chained_options;
-     /* -1 = try to send if applicable, 0 = always disabled, 1 = always enabled */
-     int send_expect_100;
-@@ -349,6 +375,36 @@ static int redirect_cache_set(HTTPContext *s, const char *source, const char *de
+     unsigned int retry_after;
+     int initial_requests; /* whether or not to limit requests to initial_request_size */
+ 
+@@ -459,6 +485,36 @@ static int take_skip_open_retries(AVDictionary **options)
+     return 1;
  }
  
- /* return non zero if error */
 +static void http_free_decompressor(HTTPContext *s)
 +{
 +#if CONFIG_ZLIB
@@ -168,18 +168,21 @@ index 7bce821..aaa4e8b 100644
 +    s->compressed = HTTP_COMPRESSION_NONE;
 +}
 +
- static int http_open_cnx(URLContext *h, AVDictionary **options)
- {
-     HTTPAuthType cur_auth_type, cur_proxy_auth_type;
-@@ -722,6 +778,7 @@ static int http_open(URLContext *h, const char *uri, int flags,
-     ret = http_open_cnx(h, options);
+ /* Return non zero if error. With end_is_eof, the caller reports the end of a
+  * resource of unknown size as EOF, and the 416 that marks it is retried only
+  * if reconnect_on_http_error lists 416 by number. With skip_retries, a failed
+@@ -889,9 +945,7 @@ static int http_open(URLContext *h, const char *uri, int flags,
+     ret = http_open_cnx(h, options, 0, skip_retries);
  bail_out:
      if (ret < 0) {
+-#if CONFIG_ZLIB
+-        inflateEnd(&s->inflate_stream);
+-#endif
 +        http_free_decompressor(s);
          av_dict_free(&s->chained_options);
          av_dict_free(&s->cookie_dict);
          av_dict_free(&s->redirect_cache);
-@@ -863,6 +920,44 @@ static int parse_content_encoding(URLContext *h, const char *p)
+@@ -1091,6 +1145,44 @@ static int parse_content_encoding(URLContext *h, const char *p)
                 "Compressed (%s) content, need zlib with gzip support\n", p);
          return AVERROR(ENOSYS);
  #endif /* CONFIG_ZLIB */
@@ -224,9 +227,9 @@ index 7bce821..aaa4e8b 100644
      } else if (!av_strncasecmp(p, "identity", 8)) {
          // The normal, no-encoding case (although servers shouldn't include
          // the header at all if this is the case).
-@@ -1358,6 +1453,9 @@ static int http_read_header(URLContext *h)
-     if (s->seekable == -1 && s->is_mediagateway && s->filesize == 2000000000)
-         h->is_streamed = 1; /* we can in fact _not_ seek */
+@@ -1597,6 +1689,9 @@ static int http_read_header(URLContext *h)
+     if (h->is_streamed)
+         s->initial_requests = 0; /* unable to use partial requests */
  
 +    if (s->compressed)
 +        h->is_streamed = 1;
@@ -234,8 +237,8 @@ index 7bce821..aaa4e8b 100644
      // add any new cookies into the existing cookie string
      cookie_string(s->cookie_dict, &s->cookies);
      av_dict_free(&s->cookie_dict);
-@@ -1529,9 +1627,7 @@ static int http_connect(URLContext *h, const char *path, const char *local_path,
-     s->willclose        = 0;
+@@ -1794,9 +1889,7 @@ static int http_connect(URLContext *h, const char *path, const char *local_path,
+     s->willclose        = !keep_alive;
      s->end_chunked_post = 0;
      s->end_header       = 0;
 -#if CONFIG_ZLIB
@@ -245,7 +248,7 @@ index 7bce821..aaa4e8b 100644
      if (post && !s->post_data && !send_expect_100) {
          /* Pretend that it did work. We didn't read any header yet, since
           * we've still to send the POST data, but the code calling this
-@@ -1630,12 +1726,104 @@ static int http_buf_read(URLContext *h, uint8_t *buf, int size)
+@@ -1945,12 +2038,104 @@ static int http_buf_read(URLContext *h, uint8_t *buf, int size)
      return len;
  }
  
@@ -351,7 +354,7 @@ index 7bce821..aaa4e8b 100644
  
      if (!s->inflate_buffer) {
          s->inflate_buffer = av_malloc(DECOMPRESS_BUF_SIZE);
-@@ -1643,6 +1831,15 @@ static int http_buf_read_compressed(URLContext *h, uint8_t *buf, int size)
+@@ -1958,6 +2143,15 @@ static int http_buf_read_compressed(URLContext *h, uint8_t *buf, int size)
              return AVERROR(ENOMEM);
      }
  
@@ -366,8 +369,8 @@ index 7bce821..aaa4e8b 100644
 +#if CONFIG_ZLIB
      if (s->inflate_stream.avail_in == 0) {
          int read = http_buf_read(h, s->inflate_buffer, DECOMPRESS_BUF_SIZE);
-         if (read <= 0)
-@@ -1660,8 +1857,11 @@ static int http_buf_read_compressed(URLContext *h, uint8_t *buf, int size)
+         if (read == AVERROR(EAGAIN)) {
+@@ -1979,8 +2173,11 @@ static int http_buf_read_compressed(URLContext *h, uint8_t *buf, int size)
                 ret, s->inflate_stream.msg);
  
      return size - s->inflate_stream.avail_out;
@@ -378,10 +381,10 @@ index 7bce821..aaa4e8b 100644
 +}
 +#endif /* CONFIG_ZLIB || CONFIG_LIBBROTLI || CONFIG_LIBZSTD */
  
- static int64_t http_seek_internal(URLContext *h, int64_t off, int whence, int force_reconnect);
- 
-@@ -1681,10 +1881,10 @@ static int http_read_stream(URLContext *h, uint8_t *buf, int size)
-             return err;
+ /* Record the end of the resource if err is the 416 that marks it. */
+ static int http_end_of_resource(HTTPContext *s, int err)
+@@ -2023,10 +2220,10 @@ static int http_read_stream(URLContext *h, uint8_t *buf, int size)
+                ? AVERROR(EIO) : AVERROR_EOF;
      }
  
 -#if CONFIG_ZLIB
@@ -389,11 +392,11 @@ index 7bce821..aaa4e8b 100644
      if (s->compressed)
          return http_buf_read_compressed(h, buf, size);
 -#endif /* CONFIG_ZLIB */
-+#endif /* CONFIG_ZLIB || CONFIG_LIBBROTLI || CONFIG_LIBZSTD */
++#endif
+ 
+ retry:
      read_ret = http_buf_read(h, buf, size);
-     while (read_ret < 0) {
-         uint64_t target = h->is_streamed ? 0 : s->off;
-@@ -1876,10 +2076,7 @@ static int http_close(URLContext *h)
+@@ -2236,10 +2433,7 @@ static int http_close(URLContext *h)
      int ret = 0;
      HTTPContext *s = h->priv_data;
  
@@ -405,26 +408,43 @@ index 7bce821..aaa4e8b 100644
  
      if (s->hd && !s->end_chunked_post)
          /* Close the write direction by sending the end of chunked encoding. */
-@@ -1905,12 +2102,12 @@ static int64_t http_seek_internal(URLContext *h, int64_t off, int whence, int fo
-     AVDictionary *options = NULL;
+@@ -2278,7 +2472,7 @@ static int64_t http_seek_internal(URLContext *h, int64_t off, int whence, int fo
+     uint64_t old_chunksize = s->chunksize;
+     int old_chunkend = s->chunkend;
+     int old_willclose = s->willclose;
+-#if CONFIG_ZLIB
++#if CONFIG_ZLIB || CONFIG_LIBBROTLI || CONFIG_LIBZSTD
+     int old_compressed = s->compressed;
+ #endif
+     int old_end_of_resource = s->end_of_resource;
+@@ -2288,8 +2482,8 @@ static int64_t http_seek_internal(URLContext *h, int64_t off, int whence, int fo
+     uint8_t discard[4096];
  
      if (whence == AVSEEK_SIZE)
--        return s->filesize;
-+        return s->compressed ? AVERROR(ENOSYS) : s->filesize;
-     else if (!force_reconnect &&
-              ((whence == SEEK_CUR && off == 0) ||
-               (whence == SEEK_SET && off == s->off)))
-         return s->off;
+-        return s->filesize == UINT64_MAX ? AVERROR(ENOSYS) : s->filesize;
 -    else if ((s->filesize == UINT64_MAX && whence == SEEK_END))
-+    else if (((s->compressed || s->filesize == UINT64_MAX) && whence == SEEK_END))
++        return (s->compressed || s->filesize == UINT64_MAX) ? AVERROR(ENOSYS) : s->filesize;
++    else if ((s->compressed || s->filesize == UINT64_MAX) && whence == SEEK_END)
          return AVERROR(ENOSYS);
  
      if (whence == SEEK_CUR)
-@@ -2038,6 +2235,7 @@ static int http_proxy_close(URLContext *h)
+@@ -2377,7 +2571,7 @@ static int64_t http_seek_internal(URLContext *h, int64_t off, int whence, int fo
+             s->chunksize = old_chunksize;
+             s->chunkend  = old_chunkend;
+             s->willclose = old_willclose;
+-#if CONFIG_ZLIB
++#if CONFIG_ZLIB || CONFIG_LIBBROTLI || CONFIG_LIBZSTD
+             s->compressed = old_compressed;
+ #endif
+         }
+@@ -2468,9 +2662,7 @@ static int http_proxy_close(URLContext *h)
      HTTPContext *s = h->priv_data;
      if (s->hd)
          ffurl_closep(&s->hd);
+-#if CONFIG_ZLIB
+-    inflateEnd(&s->inflate_stream);
+-#endif
 +    http_free_decompressor(s);
+     av_dict_free(&s->cookie_dict);
+     av_freep(&s->new_location);
      return 0;
- }
- 
