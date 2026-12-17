@@ -48,6 +48,7 @@ let
 
     cd $src
     patch -p1 <${../../../patches/mpv-fix-missing-objc.patch}
+    patch -p1 <${../../../patches/mpv-macos-clipboard-require-swift.patch}
     if [ "${variant}" == "${variants.audio}" ]; then
       patch -p1 <${../../../patches/mpv-remove-libass.patch}
     fi
@@ -222,6 +223,7 @@ pkgs.stdenvNoCC.mkDerivation {
     IOS_OPTIONS=(
       `# audio output features`
       -Daudiounit=enabled `# AudioUnit output for iOS`
+      -Davfoundation=disabled `# This audio backend uses macOS-only device APIs`
     )
 
     IOS_VIDEO_OPTIONS=(
@@ -241,9 +243,9 @@ pkgs.stdenvNoCC.mkDerivation {
       if [ "${variant}" == "${variants.video}" ]; then
         OPTIONS+=("''${MACOS_VIDEO_OPTIONS[@]}")
       fi
-    elif [ "${os}" == "${oses.ios}" ]; then
+    elif [ "${os}" == "${oses.ios}" ] || [ "${os}" == "${oses.iossimulator}" ]; then
       OPTIONS+=("''${IOS_OPTIONS[@]}")
-      if [ "${variant}" == "${variants.video}" ]; then
+      if [ "${os}" == "${oses.ios}" ] && [ "${variant}" == "${variants.video}" ]; then
         OPTIONS+=("''${IOS_VIDEO_OPTIONS[@]}")
       fi
     fi
