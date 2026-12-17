@@ -1,9 +1,16 @@
+From: Predidit <34627277+Predidit@users.noreply.github.com>
+Subject: [PATCH] hls: rebase Kazumi ad filtering and probing patch on master
+
+Taken from Predidit/libmpv-win32-video-cmake @ b08d0912d336
+("build(ffmpeg): bump to latest master and rebase the hls patch onto
+upstream discontinuity parsing").
+
 diff --git a/libavformat/hls.c b/libavformat/hls.c
-index 8a96a37..579316d 100644
+index 91bc7fa..6465193 100644
 --- a/libavformat/hls.c
 +++ b/libavformat/hls.c
-@@ -82,6 +82,8 @@ struct segment {
-     uint8_t iv[16];
+@@ -88,6 +88,8 @@ struct segment {
+     uint64_t discontinuity_seq;
      /* associated Media Initialization Section, treated as a segment */
      struct segment *init_section;
 +    /* Kazumi: Segment follows a DISCONTINUITY tag */
@@ -11,41 +18,49 @@ index 8a96a37..579316d 100644
  };
  
  struct rendition;
-@@ -220,6 +222,7 @@ typedef struct HLSContext {
+@@ -282,6 +284,7 @@ typedef struct HLSContext {
      AVIOInterruptCB *interrupt_callback;
      AVDictionary *avio_opts;
      AVDictionary *seg_format_opts;
 +    int seg_allow_img;
      char *allowed_extensions;
-     int max_reload;
-     int http_persistent;
-@@ -228,6 +231,12 @@ typedef struct HLSContext {
+     char *allowed_segment_extensions;
+     int extension_picky;
+@@ -292,6 +295,21 @@ typedef struct HLSContext {
      int seg_max_retry;
      AVIOContext *playlist_pb;
      HLSCryptoContext  crypto_ctx;
 +    /* Kazumi: Ad filtering based on PTS discontinuity */
 +    int hls_ad_filter;              /* Enable PTS-based ad filtering */
 +    int has_discontinuity;          /* M3U8 contains #EXT-X-DISCONTINUITY */
-+    int64_t last_main_pts;          /* Last PTS from main content */
++    int64_t last_main_pts;          /* Last PTS from main content (video) */
++    int64_t last_main_audio_pts;    /* Last PTS from main content (audio) */
 +    int in_ad_segment;              /* Currently in ad segment */
 +    int after_seek;                 /* Flag to ignore PTS jump after seek */
++    /* Kazumi: PTS offset approach for seamless playback */
++    int64_t pts_offset;             /* Current PTS offset to apply */
++    int64_t ad_start_video_pts;     /* Video PTS when ad started (before offset) */
++    int64_t ad_start_audio_pts;     /* Audio PTS when ad started (before offset) */
++    int64_t ad_resume_video_pts;    /* Video PTS when resuming from ad */
++    int64_t ad_resume_audio_pts;    /* Audio PTS when resuming from ad */
++    int video_resumed;              /* Video has resumed from ad */
++    int audio_resumed;              /* Audio has resumed from ad */
  } HLSContext;
  
  static void free_segment_dynarray(struct segment **segments, int n_segments)
-@@ -746,6 +755,8 @@ static int parse_playlist(HLSContext *c, const char *url,
-     struct segment **prev_segments = NULL;
-     int prev_n_segments = 0;
-     int64_t prev_start_seq_no = -1;
+@@ -1026,6 +1044,8 @@ static int parse_playlist(HLSContext *c, const char *url,
+     int64_t start_time_offset = 0;
+     int time_offset_flag = 0;
+     int finished = 0;
 +    /* Kazumi: Track if next segment follows DISCONTINUITY */
 +    int next_seg_after_discontinuity = 0;
  
      if (is_http && !in && c->http_persistent && c->playlist_pb) {
          in = c->playlist_pb;
-@@ -912,6 +923,15 @@ static int parse_playlist(HLSContext *c, const char *url,
-         } else if (av_strstart(line, "#EXT-X-ENDLIST", &ptr)) {
-             if (pls)
-                 pls->finished = 1;
-+        } else if (av_strstart(line, "#EXT-X-DISCONTINUITY", NULL)) {
+@@ -1207,6 +1227,14 @@ static int parse_playlist(HLSContext *c, const char *url,
+             discontinuity_seq = strtoull(ptr, NULL, 10);
+         } else if (!strcmp(line, "#EXT-X-DISCONTINUITY")) {
+             discontinuity_seq++;
 +            /* Kazumi: Mark that stream has discontinuity and next segment follows it */
 +            if (c->hls_ad_filter) {
 +                if (!c->has_discontinuity) {
@@ -55,9 +70,9 @@ index 8a96a37..579316d 100644
 +                next_seg_after_discontinuity = 1;
 +            }
          } else if (av_strstart(line, "#EXTINF:", &ptr)) {
-             is_segment = 1;
-             duration   = atof(ptr) * AV_TIME_BASE;
-@@ -1003,6 +1023,9 @@ static int parse_playlist(HLSContext *c, const char *url,
+             double d = atof(ptr) * AV_TIME_BASE;
+             if (d < 0 || d > INT64_MAX || isnan(d)) {
+@@ -1316,6 +1344,9 @@ static int parse_playlist(HLSContext *c, const char *url,
                  }
  
                  seg->init_section = cur_init_section;
@@ -67,16 +82,19 @@ index 8a96a37..579316d 100644
              }
          }
      }
-@@ -1941,6 +1964,8 @@ static int hls_read_header(AVFormatContext *s)
-     c->first_packet = 1;
-     c->first_timestamp = AV_NOPTS_VALUE;
+@@ -2662,6 +2693,11 @@ static int hls_read_header(AVFormatContext *s)
+     c->first_timestamp_pls = NULL;
+     c->first_timestamp_locked = 0;
      c->cur_timestamp = AV_NOPTS_VALUE;
 +    /* Kazumi: Initialize ad filtering state */
 +    c->last_main_pts = AV_NOPTS_VALUE;
++    c->last_main_audio_pts = AV_NOPTS_VALUE;
++    c->ad_start_video_pts = AV_NOPTS_VALUE;
++    c->ad_start_audio_pts = AV_NOPTS_VALUE;
  
      if ((ret = ffio_copy_url_options(s->pb, &c->avio_opts)) < 0)
          return ret;
-@@ -2112,7 +2137,56 @@ static int hls_read_header(AVFormatContext *s)
+@@ -2869,7 +2905,56 @@ static int hls_read_header(AVFormatContext *s)
              pls->ctx->max_analyze_duration = s->max_analyze_duration > 0 ? s->max_analyze_duration : 4 * AV_TIME_BASE;
              pls->ctx->interrupt_callback = s->interrupt_callback;
              url = av_strdup(pls->segments[0]->url);
@@ -131,17 +149,19 @@ index 8a96a37..579316d 100644
 +                }
 +                ret = av_probe_input_buffer(&pls->pb.pub, &in_fmt, probe_url, NULL, probe_offset, 0);
 +            }
-             if (ret < 0) {
-                 /* Free the ctx - it isn't initialized properly at this point,
-                 * so avformat_close_input shouldn't be called. If
-@@ -2325,6 +2399,67 @@ static int hls_read_packet(AVFormatContext *s, AVPacket *pkt)
+ 
+             for (int n = 0; n < pls->n_segments; n++)
+                 if (ret >= 0)
+@@ -3186,6 +3271,114 @@ retry:
                  }
  
                  seg = current_segment(pls);
 +
-+                /* Kazumi: PTS-based ad filtering - filter ALL packets (audio & video) */
++                /* Kazumi: PTS-based ad filtering with offset adjustment */
 +                if (c->hls_ad_filter && c->has_discontinuity) {
 +                    enum AVMediaType pkt_type = pls->ctx->streams[pls->pkt->stream_index]->codecpar->codec_type;
++                    int is_video = (pkt_type == AVMEDIA_TYPE_VIDEO);
++                    int is_audio = (pkt_type == AVMEDIA_TYPE_AUDIO);
 +                    int64_t current_pts = pls->pkt->pts != AV_NOPTS_VALUE ? pls->pkt->pts : pls->pkt->dts;
 +                    int64_t pts_in_us = AV_NOPTS_VALUE;
 +
@@ -150,51 +170,96 @@ index 8a96a37..579316d 100644
 +                        pts_in_us = av_rescale_q(current_pts, pkt_tb, AV_TIME_BASE_Q);
 +                    }
 +
-+                    /* Skip ALL packets when in ad segment (check first, before any PTS processing) */
++                    /* Phase 1: In ad segment - drop packets and wait for return */
 +                    if (c->in_ad_segment) {
-+                        /* Check if this packet signals end of ad (use both audio and video) */
 +                        if (pts_in_us != AV_NOPTS_VALUE) {
-+                            int64_t pts_diff = pts_in_us - c->last_main_pts;
-+                            /* Ad end: PTS returns to near main content PTS */
-+                            if (pts_diff > -1000000 && pts_diff < 5000000) {
-+                                c->in_ad_segment = 0;
-+                                c->last_main_pts = pts_in_us;
-+                                av_log(c->ctx, AV_LOG_INFO, "Kazumi: Ad ended at %s PTS=%"PRId64"ms\n",
-+                                       pkt_type == AVMEDIA_TYPE_VIDEO ? "video" : "audio", pts_in_us/1000);
-+                                /* Output this packet immediately - simple approach */
++                            int64_t ref_pts = c->ad_start_video_pts;
++                            int64_t pts_diff;
++                            if (ref_pts == AV_NOPTS_VALUE) ref_pts = c->ad_start_audio_pts;
++                            pts_diff = pts_in_us - ref_pts;
++
++                            /* Check if returned to main content PTS range */
++                            if (pts_diff > -2000000 && pts_diff < 10000000) {
++                                /* Resuming from ad */
++                                if (is_video && !c->video_resumed) {
++                                    c->video_resumed = 1;
++                                    c->ad_resume_video_pts = pts_in_us;
++                                    av_log(c->ctx, AV_LOG_INFO, "Kazumi: Video resuming at PTS=%"PRId64"ms\n", pts_in_us/1000);
++                                }
++                                if (is_audio && !c->audio_resumed) {
++                                    c->audio_resumed = 1;
++                                    c->ad_resume_audio_pts = pts_in_us;
++                                    av_log(c->ctx, AV_LOG_INFO, "Kazumi: Audio resuming at PTS=%"PRId64"ms\n", pts_in_us/1000);
++                                }
++
++                                /* When both tracks resumed, calculate and apply offset */
++                                if (c->video_resumed && c->audio_resumed) {
++                                    int64_t video_gap = c->ad_resume_video_pts - c->ad_start_video_pts;
++                                    c->pts_offset -= video_gap;
++                                    av_log(c->ctx, AV_LOG_INFO, "Kazumi: Ad skipped! Offset adjusted by %"PRId64"ms, total offset=%"PRId64"ms\n",
++                                           -video_gap/1000, c->pts_offset/1000);
++                                    c->in_ad_segment = 0;
++                                }
++
++                                /* Apply offset and let packet through */
++                                if (c->pts_offset != 0 && pls->pkt->pts != AV_NOPTS_VALUE) {
++                                    AVRational pkt_tb = pls->ctx->streams[pls->pkt->stream_index]->time_base;
++                                    int64_t offset_in_tb = av_rescale_q(c->pts_offset, AV_TIME_BASE_Q, pkt_tb);
++                                    pls->pkt->pts += offset_in_tb;
++                                    if (pls->pkt->dts != AV_NOPTS_VALUE)
++                                        pls->pkt->dts += offset_in_tb;
++                                }
++                                /* Update tracking */
++                                if (is_video) c->last_main_pts = pts_in_us + c->pts_offset;
++                                if (is_audio) c->last_main_audio_pts = pts_in_us + c->pts_offset;
 +                            } else {
++                                /* Still in ad content, drop packet */
 +                                av_packet_unref(pls->pkt);
-+                                continue;  /* Skip this ad packet */
++                                continue;
 +                            }
 +                        } else {
++                            /* No PTS, drop packet */
 +                            av_packet_unref(pls->pkt);
-+                            continue;  /* Skip this ad packet */
++                            continue;
 +                        }
 +                    }
++                    /* Phase 2: Normal playback - detect ad and apply offset */
++                    else {
++                        if (pts_in_us != AV_NOPTS_VALUE) {
++                            if (c->after_seek) {
++                                if (is_video) c->last_main_pts = pts_in_us;
++                                if (is_audio) c->last_main_audio_pts = pts_in_us;
++                                c->after_seek = 0;
++                                c->pts_offset = 0;
++                            } else if (is_video && c->last_main_pts != AV_NOPTS_VALUE) {
++                                int64_t pts_diff = pts_in_us - (c->last_main_pts - c->pts_offset);
 +
-+                    /* Only use VIDEO stream for ad detection (more reliable PTS) */
-+                    if (pkt_type == AVMEDIA_TYPE_VIDEO && pts_in_us != AV_NOPTS_VALUE) {
-+                        /* After seek: reset PTS tracking, don't detect as ad */
-+                        if (c->after_seek) {
-+                            c->last_main_pts = pts_in_us;
-+                            c->after_seek = 0;
-+                            av_log(c->ctx, AV_LOG_DEBUG, "Kazumi: After seek, reset PTS to %"PRId64"ms\n", pts_in_us/1000);
-+                        } else if (c->last_main_pts != AV_NOPTS_VALUE) {
-+                            int64_t pts_diff = pts_in_us - c->last_main_pts;
-+
-+                            /* Ad detection: PTS jumps backward significantly (> 1 sec) */
-+                            if (pts_diff < -1000000) {
-+                                c->in_ad_segment = 1;
-+                                av_log(c->ctx, AV_LOG_INFO, "Kazumi: Ad detected! PTS jumped from %"PRId64"ms to %"PRId64"ms (diff: %"PRId64"ms)\n",
-+                                       c->last_main_pts/1000, pts_in_us/1000, pts_diff/1000);
-+                                av_packet_unref(pls->pkt);
-+                                continue;  /* Skip this ad packet */
++                                /* Ad detection: PTS jumps backward significantly (> 1 sec) */
++                                if (pts_diff < -1000000) {
++                                    c->in_ad_segment = 1;
++                                    c->video_resumed = 0;
++                                    c->audio_resumed = 0;
++                                    c->ad_start_video_pts = c->last_main_pts - c->pts_offset;
++                                    c->ad_start_audio_pts = c->last_main_audio_pts - c->pts_offset;
++                                    av_log(c->ctx, AV_LOG_INFO, "Kazumi: Ad detected! PTS jumped from %"PRId64"ms to %"PRId64"ms\n",
++                                           (c->last_main_pts - c->pts_offset)/1000, pts_in_us/1000);
++                                    av_packet_unref(pls->pkt);
++                                    continue;
++                                }
 +                            }
-+                            /* Normal progression: update PTS */
-+                            c->last_main_pts = pts_in_us;
-+                        } else {
-+                            /* First packet: initialize last_main_pts */
-+                            c->last_main_pts = pts_in_us;
++
++                            /* Apply offset if any */
++                            if (c->pts_offset != 0 && pls->pkt->pts != AV_NOPTS_VALUE) {
++                                AVRational pkt_tb = pls->ctx->streams[pls->pkt->stream_index]->time_base;
++                                int64_t offset_in_tb = av_rescale_q(c->pts_offset, AV_TIME_BASE_Q, pkt_tb);
++                                pls->pkt->pts += offset_in_tb;
++                                if (pls->pkt->dts != AV_NOPTS_VALUE)
++                                    pls->pkt->dts += offset_in_tb;
++                            }
++
++                            /* Update tracking */
++                            if (is_video) c->last_main_pts = pts_in_us + c->pts_offset;
++                            if (is_audio) c->last_main_audio_pts = pts_in_us + c->pts_offset;
 +                        }
 +                    }
 +                }
@@ -202,24 +267,38 @@ index 8a96a37..579316d 100644
                  if (seg && seg->key_type == KEY_SAMPLE_AES && !strstr(pls->ctx->iformat->name, "mov")) {
                      enum AVCodecID codec_id = pls->ctx->streams[pls->pkt->stream_index]->codecpar->codec_id;
                      memcpy(c->crypto_ctx.iv, seg->iv, sizeof(seg->iv));
-@@ -2438,6 +2573,9 @@ static int hls_read_seek(AVFormatContext *s, int stream_index,
-                                int64_t timestamp, int flags)
- {
-     HLSContext *c = s->priv_data;
-+    /* Kazumi: Mark that we're seeking - will be cleared on first normal packet */
-+    c->after_seek = 1;
-+    c->in_ad_segment = 0;  /* Reset ad state on seek */
-     struct playlist *seek_pls = NULL;
-     int i, j;
+@@ -3346,6 +3539,12 @@ static int hls_read_seek(AVFormatContext *s, int stream_index,
      int stream_subdemuxer_index;
-@@ -2562,6 +2700,10 @@ static const AVOption hls_options[] = {
+     int64_t first_timestamp, seek_timestamp, duration;
+     int64_t seq_no, seg_start_ts;
++
++    /* Kazumi: Mark that we're seeking - reset ad filtering state */
++    c->after_seek = 1;
++    c->in_ad_segment = 0;
++    c->video_resumed = 0;
++    c->audio_resumed = 0;
+     int snapped_to_segment = 0;
+ 
+     if ((flags & AVSEEK_FLAG_BYTE) || (c->ctx->ctx_flags & AVFMTCTX_UNSEEKABLE))
+@@ -3521,8 +3720,8 @@ static int hls_probe(const AVProbeData *p)
+             !mime_x &&
+             !av_match_ext    (p->filename, "m3u8,m3u") &&
+              ff_match_url_ext(p->filename, "m3u8,m3u") <= 0) {
+-            av_log(NULL, AV_LOG_ERROR, "Not detecting m3u8/hls with non standard extension and non standard mime type\n");
+-            return 0;
++            av_log(NULL, AV_LOG_WARNING, "HLS playlist with non-standard extension/MIME, lowering probe score\n");
++            return AVPROBE_SCORE_MAX / 2;
+         }
+         if (mime_x)
+             av_log(NULL, AV_LOG_WARNING, "mime type is not rfc8216 compliant\n");
+@@ -3572,6 +3771,10 @@ static const AVOption hls_options[] = {
          OFFSET(seg_format_opts), AV_OPT_TYPE_DICT, {.str = NULL}, 0, 0, FLAGS},
      {"seg_max_retry", "Maximum number of times to reload a segment on error.",
       OFFSET(seg_max_retry), AV_OPT_TYPE_INT, {.i64 = 0}, 0, INT_MAX, FLAGS},
-+    {"seg_allow_img", "Allow PNG/GIF-signature HLS segments to participate in normal image probing; 0 = probe past image disguise, 1 = normal probing",
-+        OFFSET(seg_allow_img), AV_OPT_TYPE_BOOL, { .i64 = 0}, 0, 1, FLAGS},
 +    {"hls_ad_filter", "Filter ad segments based on PTS discontinuity (Kazumi)",
 +        OFFSET(hls_ad_filter), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS},
++    {"seg_allow_img", "Allow PNG/GIF-signature HLS segments to participate in normal image probing; 0 = probe past image disguise, 1 = normal probing",
++        OFFSET(seg_allow_img), AV_OPT_TYPE_BOOL, { .i64 = 0}, 0, 1, FLAGS},
      {NULL}
  };
  

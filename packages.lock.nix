@@ -9,10 +9,15 @@
     url = "https://code.videolan.org/videolan/dav1d/-/archive/1.2.1/dav1d-1.2.1.tar.bz2";
     sha256 = "a4003623cdc0109dec3aac8435520aa3fb12c4d69454fa227f2658cdb6dab5fa";
   };
+  fast_float = {
+    version = "97b54ca9";
+    url = "https://github.com/fastfloat/fast_float/archive/97b54ca9e75f5303507699d27c6b4f4efe4641a1.tar.gz";
+    sha256 = "2b132274539286e41f37857cac22aa8441d21bd86d55de825a3342b149f66801";
+  };
   ffmpeg = {
-    version = "6.0";
-    url = "https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz";
-    sha256 = "57be87c22d9b49c112b6d24bc67d42508660e6b718b3db89c44e47e289137082";
+    version = "a969c0ca";
+    url = "https://github.com/FFmpeg/FFmpeg/archive/a969c0ca8ab42e99afa652baf1b724a241893a39.tar.gz";
+    sha256 = "91f97d2171ebf74efe439e7a37f0b260deaa755778a7de94ec34e906b96c6c80";
   };
   fftools-ffi = {
     version = "106d5813";
@@ -34,6 +39,11 @@
     url = "https://github.com/harfbuzz/harfbuzz/archive/8.1.1.tar.gz";
     sha256 = "b16e6bc0fc7e6a218583f40c7d201771f2e3072f85ef6e9217b36c1dc6b2aa25";
   };
+  jinja = {
+    version = "15206881";
+    url = "https://github.com/pallets/jinja/archive/15206881c006c79667fe5154fe80c01c65410679.tar.gz";
+    sha256 = "b88a20dcc2e34072fcf4159325bc6c34cd4b29a81a8b83d15d2f28ba561da296";
+  };
   libass = {
     version = "0.17.1";
     url = "https://github.com/libass/libass/releases/download/0.17.1/libass-0.17.1.tar.xz";
@@ -43,6 +53,11 @@
     version = "1.3.5";
     url = "https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz";
     sha256 = "0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664";
+  };
+  libplacebo = {
+    version = "56c9a572";
+    url = "https://github.com/haasn/libplacebo/archive/56c9a572529f61c5df08ad37c64c462410c194af.tar.gz";
+    sha256 = "077b8590ff33b23c09571627183d9dd8daddc15b18c09b69954998bbdd9a1fe0";
   };
   libpng = {
     version = "1.6.40";
@@ -74,20 +89,30 @@
     url = "https://download.gnome.org/sources/libxml2/2.11/libxml2-2.11.5.tar.xz";
     sha256 = "3727b078c360ec69fa869de14bd6f75d7ee8d36987b071e6928d4720a28df3a6";
   };
+  markupsafe = {
+    version = "297fc8e3";
+    url = "https://github.com/pallets/markupsafe/archive/297fc8e356e6836a62087949245d09a28e9f1b13.tar.gz";
+    sha256 = "da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414";
+  };
   mbedtls = {
     version = "3.4.1";
     url = "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.4.1.tar.gz";
     sha256 = "a420fcf7103e54e775c383e3751729b8fb2dcd087f6165befd13f28315f754f5";
   };
   mpv = {
-    version = "0.36.0";
-    url = "https://github.com/mpv-player/mpv/archive/refs/tags/v0.36.0.tar.gz";
-    sha256 = "29abc44f8ebee013bb2f9fe14d80b30db19b534c679056e4851ceadf5a5e8bf6";
+    version = "af46702b";
+    url = "https://github.com/mpv-player/mpv/archive/af46702b0501c33c3affee36bd0b2ea871528b83.tar.gz";
+    sha256 = "d303813d625bba33277ed85294d4253a781d9ac993075cb83358b403ba04f62b";
   };
   uchardet = {
     version = "0.0.8";
     url = "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz";
     sha256 = "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0";
+  };
+  vulkan-headers = {
+    version = "74d8a6cb";
+    url = "https://github.com/KhronosGroup/Vulkan-Headers/archive/74d8a6cb930c68ef617b202c3ff3c59d919e086b.tar.gz";
+    sha256 = "75967a8288ff16044a86d1af462b96d2e75c435937efb75f2bb4102ab0382f29";
   };
   zstd = {
     version = "1.5.7";
