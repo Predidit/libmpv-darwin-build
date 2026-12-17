@@ -7,7 +7,11 @@ let
   version = import ../../utils/default/version.nix;
 
   pname = import ../../utils/name/output.nix name;
-  flavors = import ../../utils/default/flavors.nix;
+  # Keep encoder targets available individually until fftools-ffi supports FFmpeg master.
+  inherit (import ../../utils/constants/flavors.nix) encodersgpl;
+  flavors = builtins.filter (
+    flavor: flavor != encodersgpl
+  ) (import ../../utils/default/flavors.nix);
   variants = import ../../utils/default/variants.nix;
   targets = import ../mk-out-archive/targets.nix;
   archives = builtins.concatMap (
